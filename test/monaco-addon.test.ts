@@ -140,6 +140,11 @@ describe('auto-detected built-in addons integration', () => {
     expect(disabled.options.utils.vueCustomElements?.size).toBe(0)
   })
 
+  it('does not activate @slidev/addon-katex for `$` in a code block', async () => {
+    const deck = await resolveDeck('---\ntheme: none\n---\n\n# Shell\n\n```sh\necho $HOME $PATH\n```\n')
+    expect(deck.options.builtinAddons).toEqual(['drawing', 'recording'])
+  })
+
   it('auto-activates @slidev/addon-twoslash, injects #twoslash-container, and suppresses it when twoslash: false', async () => {
     const active = await resolveDeck('---\ntheme: none\n---\n\n```ts twoslash\nconst a = 1\n```\n')
     expect(active.options.builtinAddons).toEqual(['twoslash', 'drawing', 'recording'])

@@ -10,6 +10,9 @@ import { createResolver, findOptionalPkgRoot, getRoots, promptForOptionalInstall
 const RE_PLANTUML = /^[ \t]*(?:`{3,}|~{3,})plantuml\b|<PlantUml\b/m
 const RE_KATEX_BLOCK = /^[ \t]*(?:`{3,}|~{3,})katex\b/m
 const RE_KATEX_TAG = /<KaTexBlockWrapper\b/
+// A fenced code block with a language. A bare fence can also close a block that starts on a list item line.
+const RE_FENCED_CODE = /^ {0,3}(([`~])\2{2,})[ \t]*[^`~\s][^`\n]*\n[\s\S]*?^ {0,3}\1\2*[ \t]*$/gm
+const RE_DOLLARS = /\$.*\$/
 const RE_TYPST_BLOCK = /^[ \t]*(?:`{3,}|~{3,})typst\b/m
 const RE_TYPST_TAG = /<TypstBlockWrapper\b/
 const RE_TWOSLASH_BLOCK = /^[ \t]*(?:`{3}|~{3}|<<<)[^\n]*\btwoslash\b/m
@@ -74,6 +77,16 @@ function hasSetupFile(roots: string[], name: string) {
 
 function hasSlideMatch(slides: SlideInfo[] | undefined, re: RegExp) {
   return !!slides?.some(s => re.test(s.source?.raw ?? s.content ?? ''))
+}
+
+/**
+ * `features.katex` is set by two `$` in a line, also in a fenced code block, where they are never math.
+ */
+function hasMathOutsideCode(slides: SlideInfo[] | undefined) {
+  return !slides || slides.some(({ source, content }) =>
+    // The frontmatter is not code, even when it is a YAML code block
+    RE_DOLLARS.test(source?.frontmatterRaw ?? '')
+    || RE_DOLLARS.test((source?.raw ?? content ?? '').replace(RE_FENCED_CODE, '')))
 }
 
 function dirHasJsxFile(dir: string): boolean {
@@ -163,7 +176,7 @@ export const BUILTIN_ADDONS: BuiltinAddonDefinition[] = [
       if (config.math === 'typst' || config.math === false)
         return Boolean(hasKatexBlockOrTag || isExplicit)
       return Boolean(
-        features.katex
+        (features.katex && hasMathOutsideCode(slides))
         || hasKatexBlockOrTag
         || isExplicit
         || hasUserSetup

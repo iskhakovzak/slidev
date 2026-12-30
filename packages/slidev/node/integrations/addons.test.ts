@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'pathe'
 import { afterEach, describe, expect, it } from 'vitest'
-import { detectFeatures, getDefaultConfig } from '../../../parser/src/core'
+import { detectFeatures, getDefaultConfig, parseSync } from '../../../parser/src/core'
 import { isInstalledGlobally } from '../resolver'
 import { loadSetups } from '../setups/load'
 import { resolveSetupTemplate } from '../virtual/setups'
@@ -458,6 +458,33 @@ describe('detectBuiltinAddons (mermaid, plantuml, katex)', () => {
     const features = detectFeatures(md)
     expect(features.katex).toBe(true)
     const active = detectBuiltinAddons(makeContext({ features }))
+    expect(active.map(a => a.id)).toEqual(['katex'])
+  })
+
+  it.each([
+    ['shell variables', '```sh\necho $HOME $PATH\n```'],
+    ['PHP variables', '~~~php\n$total = $price * $count;\n~~~'],
+    ['a Markdown example', '````md\n```js\nconst a = 1\n```\n\nInline $x^2$ math\n````'],
+  ])('does not activate katex for %s in a code block', (_, md) => {
+    const active = detectBuiltinAddons(makeContext({
+      features: detectFeatures(md),
+      slides: makeSlides(md),
+    }))
+    expect(active.map(a => a.id)).toEqual([])
+  })
+
+  it.each([
+    ['next to a code block', 'Inline $x^2$ math\n\n```sh\necho $HOME $PATH\n```'],
+    ['between code blocks', '```js\nconst a = 1\n```\n\n$$\nx^2\n$$\n\n```ts\nconst b = 2\n```'],
+    ['after a code block in a list item', '- ```js\n  const a = 1\n  ```\n\nInline $x^2$ math\n\n```ts\nconst b = 2\n```'],
+    ['on the slide after a code block', '```js\nconst a = 1\n```\n---\nlayout: center\n---\n\nInline $x^2$ math\n\n```\nplain text\n```'],
+    ['in a YAML block frontmatter', '```yaml\ntitle: Euler $e^{i\\pi}$\n```\n\n# Identity'],
+  ])('activates katex for math %s', (_, md) => {
+    const sources = parseSync(md, 'slides.md').slides
+    const active = detectBuiltinAddons(makeContext({
+      features: detectFeatures(sources.map(s => s.raw).join('')),
+      slides: sources.map(source => ({ source }) as unknown as SlideInfo),
+    }))
     expect(active.map(a => a.id)).toEqual(['katex'])
   })
 
